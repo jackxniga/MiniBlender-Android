@@ -60,7 +60,7 @@ public class MainActivity extends Activity {
             else if(action.equals("REDO")) redo();
             else if(action.equals("SAVE")) saveProject();
             else if(action.equals("EXPORT")) exportObj();
-            else if(action.equals("KEY")) status.setText("Keyframe marker set at current view");
+            else if(action.equals("KEY")){remember();viewport.addKeyframe();status.setText("Keyframe "+viewport.keyframes.size()+" stored");}
             else if(action.equals("PLAY")){playing=!playing;status.setText(playing?"Animation preview playing":"Animation paused");viewport.animate(playing);}
             else if (action.equals("GRID")) { viewport.grid = !viewport.grid; viewport.invalidate(); }
             else if (action.equals("RENDER")) { viewport.cycleRenderMode(); status.setText("Render preview: " + viewport.renderMode + "  •  tap Render to change"); }
@@ -113,17 +113,18 @@ public class MainActivity extends Activity {
     }
 
     class CubeView extends View {
-        Paint p=new Paint(3); ArrayList<Float> cubes=new ArrayList<>(); ArrayList<Boolean> spheres=new ArrayList<>();
+        Paint p=new Paint(3); ArrayList<Float> cubes=new ArrayList<>(); ArrayList<Boolean> spheres=new ArrayList<>(); ArrayList<float[]> keyframes=new ArrayList<>(); int playbackIndex=0; float playbackT=0;
         float angle=.65f, tilt=-.35f, zoom=1f, lastX,lastY,lastDistance, moveX=0, moveY=0;
         boolean grid=true; int active=-1; String renderMode="SOLID";
         final float[][] vertices={{-1,-1,-1},{1,-1,-1},{1,1,-1},{-1,1,-1},{-1,-1,1},{1,-1,1},{1,1,1},{-1,1,1}};
         final int[][] edges={{0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}};
         final int[][] faces={{0,1,2,3},{4,7,6,5},{0,4,5,1},{3,2,6,7},{0,3,7,4},{1,5,6,2}};
         CubeView(Activity c){super(c);cubes.add(1f);spheres.add(false);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
-        String snapshot(){try{JSONObject o=new JSONObject();JSONArray a=new JSONArray();for(float f:cubes)a.put(f);o.put("cubes",a);JSONArray types=new JSONArray();for(Boolean v:spheres)types.put(v);o.put("spheres",types);o.put("angle",angle);o.put("tilt",tilt);o.put("zoom",zoom);o.put("moveX",moveX);o.put("moveY",moveY);o.put("grid",grid);o.put("render",renderMode);return o.toString();}catch(Exception e){return "{}";}}
-        void restore(String data){try{JSONObject o=new JSONObject(data);JSONArray a=o.optJSONArray("cubes");if(a!=null){cubes.clear();for(int i=0;i<a.length();i++)cubes.add((float)a.optDouble(i,1));}if(cubes.isEmpty())cubes.add(1f);spheres.clear();JSONArray types=o.optJSONArray("spheres");for(int i=0;i<cubes.size();i++)spheres.add(types!=null&&types.optBoolean(i,false));angle=(float)o.optDouble("angle",.65);tilt=(float)o.optDouble("tilt",-.35);zoom=(float)o.optDouble("zoom",1);moveX=(float)o.optDouble("moveX",0);moveY=(float)o.optDouble("moveY",0);grid=o.optBoolean("grid",true);renderMode=o.optString("render","SOLID");invalidate();}catch(Exception ignored){}}
+        String snapshot(){try{JSONObject o=new JSONObject();JSONArray a=new JSONArray();for(float f:cubes)a.put(f);o.put("cubes",a);JSONArray types=new JSONArray();for(Boolean v:spheres)types.put(v);o.put("spheres",types);JSONArray keys=new JSONArray();for(float[] k:keyframes){JSONArray pair=new JSONArray();pair.put(k[0]);pair.put(k[1]);keys.put(pair);}o.put("keyframes",keys);o.put("angle",angle);o.put("tilt",tilt);o.put("zoom",zoom);o.put("moveX",moveX);o.put("moveY",moveY);o.put("grid",grid);o.put("render",renderMode);return o.toString();}catch(Exception e){return "{}";}}
+        void restore(String data){try{JSONObject o=new JSONObject(data);JSONArray a=o.optJSONArray("cubes");if(a!=null){cubes.clear();for(int i=0;i<a.length();i++)cubes.add((float)a.optDouble(i,1));}if(cubes.isEmpty())cubes.add(1f);spheres.clear();JSONArray types=o.optJSONArray("spheres");for(int i=0;i<cubes.size();i++)spheres.add(types!=null&&types.optBoolean(i,false));keyframes.clear();JSONArray keys=o.optJSONArray("keyframes");if(keys!=null)for(int i=0;i<keys.length();i++){JSONArray pair=keys.optJSONArray(i);if(pair!=null&&pair.length()>=2)keyframes.add(new float[]{(float)pair.optDouble(0,0),(float)pair.optDouble(1,0)});}angle=(float)o.optDouble("angle",.65);tilt=(float)o.optDouble("tilt",-.35);zoom=(float)o.optDouble("zoom",1);moveX=(float)o.optDouble("moveX",0);moveY=(float)o.optDouble("moveY",0);grid=o.optBoolean("grid",true);renderMode=o.optString("render","SOLID");invalidate();}catch(Exception ignored){}}
         String toObj(){StringBuilder b=new StringBuilder("# MiniBlender OBJ export\n");int offset=1;for(int k=0;k<cubes.size();k++){float z=cubes.get(k);b.append("o Cube_").append(k+1).append('\n');float[][] v={{-z,-z,-z},{z,-z,-z},{z,z,-z},{-z,z,-z},{-z,-z,z},{z,-z,z},{z,z,z},{-z,z,z}};for(float[] q:v)b.append("v ").append(q[0]+(k%3-1)*1.5f).append(' ').append(q[1]).append(' ').append(q[2]).append('\n');int[][] fs={{1,2,3,4},{5,8,7,6},{1,5,6,2},{4,3,7,8},{1,4,8,5},{2,6,7,3}};for(int[] face:fs)b.append("f ").append(face[0]+offset).append(' ').append(face[1]+offset).append(' ').append(face[2]+offset).append(' ').append(face[3]+offset).append('\n');offset+=8;}return b.toString();}
-        void animate(boolean run){if(run){angle+=.025f;invalidate();postDelayed(()->{if(playing)animate(true);},33);}}
+        void addKeyframe(){keyframes.add(new float[]{angle,tilt});invalidate();}
+        void animate(boolean run){if(run){if(keyframes.size()>1){float[] a=keyframes.get(playbackIndex%keyframes.size()),b=keyframes.get((playbackIndex+1)%keyframes.size());playbackT+=.025f;if(playbackT>=1f){playbackT=0;playbackIndex=(playbackIndex+1)%keyframes.size();}angle=a[0]+(b[0]-a[0])*playbackT;tilt=a[1]+(b[1]-a[1])*playbackT;}else{angle+=.025f;}invalidate();postDelayed(()->{if(playing)animate(true);},33);}}
         void addCube(){cubes.add(1f);spheres.add(false);moveX=0;moveY=0;invalidate();}
         void addSphere(){cubes.add(1f);spheres.add(true);moveX=0;moveY=0;invalidate();}
         void duplicateCube(){if(!cubes.isEmpty()){cubes.add(cubes.get(cubes.size()-1));spheres.add(spheres.get(spheres.size()-1));moveX+=dp(18);moveY-=dp(12);invalidate();}}
