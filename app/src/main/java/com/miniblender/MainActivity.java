@@ -122,43 +122,7 @@ public class MainActivity extends Activity {
         CubeView(Activity c){super(c);cubes.add(1f);spheres.add(false);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
         String snapshot(){try{JSONObject o=new JSONObject();JSONArray a=new JSONArray();for(float f:cubes)a.put(f);o.put("cubes",a);JSONArray types=new JSONArray();for(Boolean v:spheres)types.put(v);o.put("spheres",types);JSONArray keys=new JSONArray();for(float[] k:keyframes){JSONArray pair=new JSONArray();pair.put(k[0]);pair.put(k[1]);keys.put(pair);}o.put("keyframes",keys);o.put("angle",angle);o.put("tilt",tilt);o.put("zoom",zoom);o.put("moveX",moveX);o.put("moveY",moveY);o.put("grid",grid);o.put("render",renderMode);return o.toString();}catch(Exception e){return "{}";}}
         void restore(String data){try{JSONObject o=new JSONObject(data);JSONArray a=o.optJSONArray("cubes");if(a!=null){cubes.clear();for(int i=0;i<a.length();i++)cubes.add((float)a.optDouble(i,1));}if(cubes.isEmpty())cubes.add(1f);spheres.clear();JSONArray types=o.optJSONArray("spheres");for(int i=0;i<cubes.size();i++)spheres.add(types!=null&&types.optBoolean(i,false));keyframes.clear();JSONArray keys=o.optJSONArray("keyframes");if(keys!=null)for(int i=0;i<keys.length();i++){JSONArray pair=keys.optJSONArray(i);if(pair!=null&&pair.length()>=2)keyframes.add(new float[]{(float)pair.optDouble(0,0),(float)pair.optDouble(1,0)});}angle=(float)o.optDouble("angle",.65);tilt=(float)o.optDouble("tilt",-.35);zoom=(float)o.optDouble("zoom",1);moveX=(float)o.optDouble("moveX",0);moveY=(float)o.optDouble("moveY",0);grid=o.optBoolean("grid",true);renderMode=o.optString("render","SOLID");invalidate();}catch(Exception ignored){}}
-        String toObj(){
-            StringBuilder b=new StringBuilder("# MiniBlender OBJ export\n");
-            int offset=1;
-            for(int k=0;k<cubes.size();k++){
-                float size=cubes.get(k);
-                float ox=(k%3-1)*1.5f+(k==cubes.size()-1?moveX/Math.max(1f,dp(1)*80f):0);
-                float oy=-(k/3)*1.2f-(k==cubes.size()-1?moveY/Math.max(1f,dp(1)*80f):0);
-                b.append("o ").append(spheres.get(k)?"Sphere_":"Cube_").append(k+1).append('\n');
-                if(spheres.get(k)){
-                    int rings=10,segments=16;
-                    for(int r=0;r<=rings;r++){
-                        double phi=Math.PI*r/rings;
-                        for(int s=0;s<segments;s++){
-                            double theta=2*Math.PI*s/segments;
-                            float x=(float)(size*Math.sin(phi)*Math.cos(theta));
-                            float y=(float)(size*Math.cos(phi));
-                            float z=(float)(size*Math.sin(phi)*Math.sin(theta));
-                            b.append("v ").append(x+ox).append(' ').append(y+oy).append(' ').append(z).append('\n');
-                        }
-                    }
-                    for(int r=0;r<rings;r++)for(int s=0;s<segments;s++){
-                        int a=offset+r*segments+s,bb=offset+r*segments+(s+1)%segments;
-                        int cc=offset+(r+1)*segments+(s+1)%segments,dd=offset+(r+1)*segments+s;
-                        if(r>0)b.append("f ").append(a).append(' ').append(dd).append(' ').append(bb).append('\n');
-                        if(r<rings-1)b.append("f ").append(bb).append(' ').append(dd).append(' ').append(cc).append('\n');
-                    }
-                    offset+=(rings+1)*segments;
-                }else{
-                    float[][] v={{-size,-size,-size},{size,-size,-size},{size,size,-size},{-size,size,-size},{-size,-size,size},{size,-size,size},{size,size,size},{-size,size,size}};
-                    for(float[] q:v)b.append("v ").append(q[0]+ox).append(' ').append(q[1]+oy).append(' ').append(q[2]).append('\n');
-                    int[][] fs={{1,2,3,4},{5,8,7,6},{1,5,6,2},{4,3,7,8},{1,4,8,5},{2,6,7,3}};
-                    for(int[] face:fs)b.append("f ").append(face[0]+offset).append(' ').append(face[1]+offset).append(' ').append(face[2]+offset).append(' ').append(face[3]+offset).append('\n');
-                    offset+=8;
-                }
-            }
-            return b.toString();
-        }
+        String toObj(){StringBuilder b=new StringBuilder("# MiniBlender OBJ export\\n");int offset=1;for(int k=0;k<cubes.size();k++){float size=cubes.get(k);float ox=(k%3-1)*1.5f+(k==cubes.size()-1?moveX/Math.max(1f,dp(1)*80f):0);float oy=-(k/3)*1.2f-(k==cubes.size()-1?moveY/Math.max(1f,dp(1)*80f):0);b.append("o ").append(spheres.get(k)?"Sphere_":"Cube_").append(k+1).append('\\n');if(spheres.get(k)){int rings=10,segments=16;for(int r=0;r<=rings;r++){double phi=Math.PI*r/rings;for(int s=0;s<segments;s++){double theta=2*Math.PI*s/segments;float x=(float)(size*Math.sin(phi)*Math.cos(theta));float y=(float)(size*Math.cos(phi));float z=(float)(size*Math.sin(phi)*Math.sin(theta));b.append("v ").append(x+ox).append(' ').append(y+oy).append(' ').append(z).append('\\n');}}for(int r=0;r<rings;r++)for(int s=0;s<segments;s++){int a=offset+r*segments+s,bb=offset+r*segments+(s+1)%segments,cc=offset+(r+1)*segments+(s+1)%segments,dd=offset+(r+1)*segments+s;if(r>0)b.append("f ").append(a).append(' ').append(dd).append(' ').append(bb).append('\\n');if(r<rings-1)b.append("f ").append(bb).append(' ').append(dd).append(' ').append(cc).append('\\n');}offset+=(rings+1)*segments;}else{float[][] v={{-size,-size,-size},{size,-size,-size},{size,size,-size},{-size,size,-size},{-size,-size,size},{size,-size,size},{size,size,size},{-size,size,size}};for(float[] q:v)b.append("v ").append(q[0]+ox).append(' ').append(q[1]+oy).append(' ').append(q[2]).append('\\n');int[][] fs={{1,2,3,4},{5,8,7,6},{1,5,6,2},{4,3,7,8},{1,4,8,5},{2,6,7,3}};for(int[] face:fs)b.append("f ").append(face[0]+offset).append(' ').append(face[1]+offset).append(' ').append(face[2]+offset).append(' ').append(face[3]+offset).append('\\n');offset+=8;}}return b.toString();}
         void addKeyframe(){keyframes.add(new float[]{angle,tilt});invalidate();}
         void animate(boolean run){if(run){if(keyframes.size()>1){float[] a=keyframes.get(playbackIndex%keyframes.size()),b=keyframes.get((playbackIndex+1)%keyframes.size());playbackT+=.025f;if(playbackT>=1f){playbackT=0;playbackIndex=(playbackIndex+1)%keyframes.size();}angle=a[0]+(b[0]-a[0])*playbackT;tilt=a[1]+(b[1]-a[1])*playbackT;}else{angle+=.025f;}invalidate();postDelayed(()->{if(playing)animate(true);},33);}}
         void addCube(){cubes.add(1f);spheres.add(false);moveX=0;moveY=0;invalidate();}
