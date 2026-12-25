@@ -52,6 +52,7 @@ public class MainActivity extends Activity {
         b.setBackground(shape(action.equals(mode) ? accent : Color.rgb(48,56,69), 12));
         b.setOnClickListener(v -> {
             if (action.equals("ADD")) { remember(); viewport.addCube(); updateCount(); status.setText("Cube added  •  drag to edit"); }
+            else if(action.equals("SPHERE")){remember();viewport.addSphere();updateCount();status.setText("Sphere added");}
             else if (action.equals("DUP")) { remember(); viewport.duplicateCube(); updateCount(); status.setText("Cube duplicated"); }
             else if (action.equals("DELETE")) { remember(); viewport.deleteCube(); updateCount(); status.setText("Last cube deleted"); }
             else if (action.equals("RESET")) { remember(); viewport.resetView(); }
@@ -103,7 +104,7 @@ public class MainActivity extends Activity {
 
         HorizontalScrollView sc=new HorizontalScrollView(this); sc.setHorizontalScrollBarEnabled(false);
         toolbar=new LinearLayout(this); toolbar.setPadding(dp(10),dp(6),dp(10),dp(6)); toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        String[][] items={{"Orbit","ORBIT"},{"Move","MOVE"},{"Rotate","ROTATE"},{"Scale","SCALE"},{"＋ Cube","ADD"},{"Duplicate","DUP"},{"Delete","DELETE"},{"Undo","UNDO"},{"Redo","REDO"},{"Save","SAVE"},{"OBJ Export","EXPORT"},{"Keyframe","KEY"},{"Play","PLAY"},{"Grid","GRID"},{"Render","RENDER"},{"Reset","RESET"}};
+        String[][] items={{"Orbit","ORBIT"},{"Move","MOVE"},{"Rotate","ROTATE"},{"Scale","SCALE"},{"＋ Cube","ADD"},{"Sphere","SPHERE"},{"Duplicate","DUP"},{"Delete","DELETE"},{"Undo","UNDO"},{"Redo","REDO"},{"Save","SAVE"},{"OBJ Export","EXPORT"},{"Keyframe","KEY"},{"Play","PLAY"},{"Grid","GRID"},{"Render","RENDER"},{"Reset","RESET"}};
         for(String[] item:items){ Button b=tool(item[0],item[1]); LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(48)); p.setMargins(0,0,dp(7),0); toolbar.addView(b,p); }
         sc.addView(toolbar); root.addView(sc,new LinearLayout.LayoutParams(-1,dp(62)));
         TextView hint=text("MINIBLENDER  •  TOUCH WORKSPACE",9,Color.rgb(130,143,162));
@@ -112,20 +113,21 @@ public class MainActivity extends Activity {
     }
 
     class CubeView extends View {
-        Paint p=new Paint(3); ArrayList<Float> cubes=new ArrayList<>();
+        Paint p=new Paint(3); ArrayList<Float> cubes=new ArrayList<>(); ArrayList<Boolean> spheres=new ArrayList<>();
         float angle=.65f, tilt=-.35f, zoom=1f, lastX,lastY,lastDistance, moveX=0, moveY=0;
         boolean grid=true; int active=-1; String renderMode="SOLID";
         final float[][] vertices={{-1,-1,-1},{1,-1,-1},{1,1,-1},{-1,1,-1},{-1,-1,1},{1,-1,1},{1,1,1},{-1,1,1}};
         final int[][] edges={{0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}};
         final int[][] faces={{0,1,2,3},{4,7,6,5},{0,4,5,1},{3,2,6,7},{0,3,7,4},{1,5,6,2}};
-        CubeView(Activity c){super(c);cubes.add(1f);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
-        String snapshot(){try{JSONObject o=new JSONObject();JSONArray a=new JSONArray();for(float f:cubes)a.put(f);o.put("cubes",a);o.put("angle",angle);o.put("tilt",tilt);o.put("zoom",zoom);o.put("moveX",moveX);o.put("moveY",moveY);o.put("grid",grid);o.put("render",renderMode);return o.toString();}catch(Exception e){return "{}";}}
-        void restore(String data){try{JSONObject o=new JSONObject(data);JSONArray a=o.optJSONArray("cubes");if(a!=null){cubes.clear();for(int i=0;i<a.length();i++)cubes.add((float)a.optDouble(i,1));}if(cubes.isEmpty())cubes.add(1f);angle=(float)o.optDouble("angle",.65);tilt=(float)o.optDouble("tilt",-.35);zoom=(float)o.optDouble("zoom",1);moveX=(float)o.optDouble("moveX",0);moveY=(float)o.optDouble("moveY",0);grid=o.optBoolean("grid",true);renderMode=o.optString("render","SOLID");invalidate();}catch(Exception ignored){}}
+        CubeView(Activity c){super(c);cubes.add(1f);spheres.add(false);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+        String snapshot(){try{JSONObject o=new JSONObject();JSONArray a=new JSONArray();for(float f:cubes)a.put(f);o.put("cubes",a);JSONArray types=new JSONArray();for(Boolean v:spheres)types.put(v);o.put("spheres",types);o.put("angle",angle);o.put("tilt",tilt);o.put("zoom",zoom);o.put("moveX",moveX);o.put("moveY",moveY);o.put("grid",grid);o.put("render",renderMode);return o.toString();}catch(Exception e){return "{}";}}
+        void restore(String data){try{JSONObject o=new JSONObject(data);JSONArray a=o.optJSONArray("cubes");if(a!=null){cubes.clear();for(int i=0;i<a.length();i++)cubes.add((float)a.optDouble(i,1));}if(cubes.isEmpty())cubes.add(1f);spheres.clear();JSONArray types=o.optJSONArray("spheres");for(int i=0;i<cubes.size();i++)spheres.add(types!=null&&types.optBoolean(i,false));angle=(float)o.optDouble("angle",.65);tilt=(float)o.optDouble("tilt",-.35);zoom=(float)o.optDouble("zoom",1);moveX=(float)o.optDouble("moveX",0);moveY=(float)o.optDouble("moveY",0);grid=o.optBoolean("grid",true);renderMode=o.optString("render","SOLID");invalidate();}catch(Exception ignored){}}
         String toObj(){StringBuilder b=new StringBuilder("# MiniBlender OBJ export\n");int offset=1;for(int k=0;k<cubes.size();k++){float z=cubes.get(k);b.append("o Cube_").append(k+1).append('\n');float[][] v={{-z,-z,-z},{z,-z,-z},{z,z,-z},{-z,z,-z},{-z,-z,z},{z,-z,z},{z,z,z},{-z,z,z}};for(float[] q:v)b.append("v ").append(q[0]+(k%3-1)*1.5f).append(' ').append(q[1]).append(' ').append(q[2]).append('\n');int[][] fs={{1,2,3,4},{5,8,7,6},{1,5,6,2},{4,3,7,8},{1,4,8,5},{2,6,7,3}};for(int[] face:fs)b.append("f ").append(face[0]+offset).append(' ').append(face[1]+offset).append(' ').append(face[2]+offset).append(' ').append(face[3]+offset).append('\n');offset+=8;}return b.toString();}
         void animate(boolean run){if(run){angle+=.025f;invalidate();postDelayed(()->{if(playing)animate(true);},33);}}
-        void addCube(){cubes.add(1f);moveX=0;moveY=0;invalidate();}
-        void duplicateCube(){if(!cubes.isEmpty()){cubes.add(cubes.get(cubes.size()-1));moveX+=dp(18);moveY-=dp(12);invalidate();}}
-        void deleteCube(){if(cubes.size()>1){cubes.remove(cubes.size()-1);moveX=0;moveY=0;invalidate();}}
+        void addCube(){cubes.add(1f);spheres.add(false);moveX=0;moveY=0;invalidate();}
+        void addSphere(){cubes.add(1f);spheres.add(true);moveX=0;moveY=0;invalidate();}
+        void duplicateCube(){if(!cubes.isEmpty()){cubes.add(cubes.get(cubes.size()-1));spheres.add(spheres.get(spheres.size()-1));moveX+=dp(18);moveY-=dp(12);invalidate();}}
+        void deleteCube(){if(cubes.size()>1){cubes.remove(cubes.size()-1);spheres.remove(spheres.size()-1);moveX=0;moveY=0;invalidate();}}
         void resetView(){angle=.65f;tilt=-.35f;zoom=1f;invalidate();}
         void cycleRenderMode(){renderMode=renderMode.equals("SOLID")?"MATERIAL":renderMode.equals("MATERIAL")?"WIREFRAME":"SOLID";invalidate();}
         @Override protected void onDraw(Canvas c){
@@ -136,7 +138,7 @@ public class MainActivity extends Activity {
             c.drawLine(0,cy,w,cy,p); c.drawLine(cx,0,cx,h,p);
             float unit=Math.min(w,h)*.20f*zoom;
             for(int k=0;k<cubes.size();k++){
-                float size=cubes.get(k); float[][] pts=new float[8][2];
+                float size=cubes.get(k); if(spheres.get(k)){float sx=cx+(k%3-1)*dp(30)+(k==cubes.size()-1?moveX:0),sy=cy+(k/3)*dp(24)+(k==cubes.size()-1?moveY:0),r=unit*size*.88f;p.setStyle(Paint.Style.FILL);if(!renderMode.equals("WIREFRAME")){p.setShader(new RadialGradient(sx-r*.3f,sy-r*.35f,r*1.5f,new int[]{Color.rgb(205,225,255),accent,Color.rgb(25,53,95)},null,Shader.TileMode.CLAMP));c.drawCircle(sx,sy,r,p);p.setShader(null);}p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1.6f));p.setColor(Color.rgb(20,25,34));c.drawCircle(sx,sy,r,p);c.drawOval(sx-r,sy-r*.35f,sx+r,sy+r*.35f,p);c.drawOval(sx-r*.35f,sy-r,sx+r*.35f,sy+r,p);p.setStyle(Paint.Style.FILL);continue;} float[][] pts=new float[8][2];
                 for(int i=0;i<8;i++){
                     float x=vertices[i][0]*size,y=vertices[i][1]*size,z=vertices[i][2]*size;
                     float xr=(float)(x*Math.cos(angle)-z*Math.sin(angle));
