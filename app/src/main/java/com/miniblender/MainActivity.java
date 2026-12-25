@@ -13,6 +13,7 @@ public class MainActivity extends Activity {
     private CubeView viewport;
     private TextView status, objectCount;
     private String mode = "ORBIT";
+    private String renderMode = "SOLID";
     private LinearLayout root, toolbar;
     private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + .5f); }
 
@@ -42,6 +43,7 @@ public class MainActivity extends Activity {
             else if (action.equals("DELETE")) { viewport.deleteCube(); updateCount(); status.setText("Last cube deleted"); }
             else if (action.equals("RESET")) viewport.resetView();
             else if (action.equals("GRID")) { viewport.grid = !viewport.grid; viewport.invalidate(); }
+            else if (action.equals("RENDER")) { viewport.cycleRenderMode(); status.setText("Render preview: " + viewport.renderMode + "  •  tap Render to change"); }
             else { mode = action; status.setText(action + " mode  •  drag in viewport"); refreshTools(); }
         });
         return b;
@@ -82,7 +84,7 @@ public class MainActivity extends Activity {
 
         HorizontalScrollView sc=new HorizontalScrollView(this); sc.setHorizontalScrollBarEnabled(false);
         toolbar=new LinearLayout(this); toolbar.setPadding(dp(10),dp(6),dp(10),dp(6)); toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        String[][] items={{"Orbit","ORBIT"},{"Move","MOVE"},{"Rotate","ROTATE"},{"Scale","SCALE"},{"＋ Cube","ADD"},{"Duplicate","DUP"},{"Delete","DELETE"},{"Grid","GRID"},{"Reset","RESET"}};
+        String[][] items={{"Orbit","ORBIT"},{"Move","MOVE"},{"Rotate","ROTATE"},{"Scale","SCALE"},{"＋ Cube","ADD"},{"Duplicate","DUP"},{"Delete","DELETE"},{"Grid","GRID"},{"Render","RENDER"},{"Reset","RESET"}};
         for(String[] item:items){ Button b=tool(item[0],item[1]); LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(48)); p.setMargins(0,0,dp(7),0); toolbar.addView(b,p); }
         sc.addView(toolbar); root.addView(sc,new LinearLayout.LayoutParams(-1,dp(62)));
         TextView hint=text("MINIBLENDER  •  TOUCH WORKSPACE",9,Color.rgb(130,143,162));
@@ -93,14 +95,16 @@ public class MainActivity extends Activity {
     class CubeView extends View {
         Paint p=new Paint(3); ArrayList<Float> cubes=new ArrayList<>();
         float angle=.65f, tilt=-.35f, zoom=1f, lastX,lastY,lastDistance, moveX=0, moveY=0;
-        boolean grid=true; int active=-1;
+        boolean grid=true; int active=-1; String renderMode="SOLID";
         final float[][] vertices={{-1,-1,-1},{1,-1,-1},{1,1,-1},{-1,1,-1},{-1,-1,1},{1,-1,1},{1,1,1},{-1,1,1}};
         final int[][] edges={{0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}};
+        final int[][] faces={{0,1,2,3},{4,7,6,5},{0,4,5,1},{3,2,6,7},{0,3,7,4},{1,5,6,2}};
         CubeView(Activity c){super(c);cubes.add(1f);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
         void addCube(){cubes.add(1f);moveX=0;moveY=0;invalidate();}
         void duplicateCube(){if(!cubes.isEmpty()){cubes.add(cubes.get(cubes.size()-1));moveX+=dp(18);moveY-=dp(12);invalidate();}}
         void deleteCube(){if(cubes.size()>1){cubes.remove(cubes.size()-1);moveX=0;moveY=0;invalidate();}}
         void resetView(){angle=.65f;tilt=-.35f;zoom=1f;invalidate();}
+        void cycleRenderMode(){renderMode=renderMode.equals("SOLID")?"MATERIAL":renderMode.equals("MATERIAL")?"WIREFRAME":"SOLID";invalidate();}
         @Override protected void onDraw(Canvas c){
             super.onDraw(c); float w=getWidth(),h=getHeight(),cx=w/2,cy=h/2;
             if(grid){p.setColor(Color.rgb(39,47,59));p.setStrokeWidth(1);
@@ -119,10 +123,25 @@ public class MainActivity extends Activity {
                     float d=4.5f+zz; pts[i][0]=cx+xr*unit*4.5f/d+(k%3-1)*dp(30)+(k==cubes.size()-1?moveX:0);
                     pts[i][1]=cy+yr*unit*4.5f/d+(k/3)*dp(24)+(k==cubes.size()-1?moveY:0);
                 }
-                p.setColor(k==cubes.size()-1?accent:Color.rgb(115,177,235));p.setStrokeWidth(dp(2.4f));p.setStrokeCap(Paint.Cap.ROUND);
+                int base=k==cubes.size()-1?accent:Color.rgb(115,177,235);
+                if(!renderMode.equals("WIREFRAME")){
+                    p.setStyle(Paint.Style.FILL);
+                    for(int fi=0;fi<faces.length;fi++){
+                        Path facePath=new Path(); int[] face=faces[fi];
+                        facePath.moveTo(pts[face[0]][0],pts[face[0]][1]);
+                        for(int j=1;j<face.length;j++)facePath.lineTo(pts[face[j]][0],pts[face[j]][1]);
+                        facePath.close();
+                        int shade=renderMode.equals("MATERIAL")?(150+fi*15):(105+fi*12);
+                        int rr=Math.min(255,Color.red(base)*shade/150),gg=Math.min(255,Color.green(base)*shade/150),bb=Math.min(255,Color.blue(base)*shade/150);
+                        p.setColor(Color.argb(renderMode.equals("MATERIAL")?220:190,rr,gg,bb));
+                        c.drawPath(facePath,p);
+                    }
+                }
+                p.setStyle(Paint.Style.STROKE);p.setColor(renderMode.equals("WIREFRAME")?base:Color.rgb(20,25,34));p.setStrokeWidth(dp(2.1f));p.setStrokeCap(Paint.Cap.ROUND);
                 for(int[] e:edges)c.drawLine(pts[e[0]][0],pts[e[0]][1],pts[e[1]][0],pts[e[1]][1],p);
+                p.setStyle(Paint.Style.FILL);
             }
-            p.setColor(Color.rgb(190,201,218));p.setTextSize(dp(11));c.drawText("3D VIEW  /  "+cubes.size()+" OBJECT(S)",dp(14),dp(22),p);
+            p.setColor(Color.rgb(190,201,218));p.setTextSize(dp(11));c.drawText("3D VIEW  /  "+cubes.size()+" OBJECT(S)  /  "+renderMode,dp(14),dp(22),p);
             p.setColor(accent);c.drawCircle(w-dp(18),dp(18),dp(4),p);
         }
         float distance(MotionEvent e){float x=e.getX(0)-e.getX(1),y=e.getY(0)-e.getY(1);return (float)Math.sqrt(x*x+y*y);}
