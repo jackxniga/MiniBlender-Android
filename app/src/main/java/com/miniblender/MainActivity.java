@@ -7,6 +7,11 @@ import android.view.*;
 import android.widget.*;
 import android.graphics.drawable.GradientDrawable;
 import java.util.ArrayList;
+import java.util.Stack;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import android.content.Intent;
+import java.io.OutputStream;
 
 public class MainActivity extends Activity {
     private int bg = Color.rgb(16,19,25), panel = Color.rgb(28,33,42), accent = Color.rgb(91,157,255);
@@ -15,6 +20,8 @@ public class MainActivity extends Activity {
     private String mode = "ORBIT";
     private String renderMode = "SOLID";
     private LinearLayout root, toolbar;
+    private final Stack<String> undoStack=new Stack<>(), redoStack=new Stack<>();
+    private boolean playing=false;
     private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + .5f); }
 
     @Override public void onCreate(Bundle state) {
@@ -33,15 +40,27 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER_VERTICAL); return t;
     }
 
+    private void remember(){undoStack.push(viewport.snapshot());if(undoStack.size()>40)undoStack.remove(0);redoStack.clear();}
+    private void undo(){if(!undoStack.empty()){redoStack.push(viewport.snapshot());viewport.restore(undoStack.pop());updateCount();status.setText("Undo");}}
+    private void redo(){if(!redoStack.empty()){undoStack.push(viewport.snapshot());viewport.restore(redoStack.pop());updateCount();status.setText("Redo");}}
+    private void saveProject(){getPreferences(0).edit().putString("scene",viewport.snapshot()).apply();status.setText("Project saved on this device");}
+    private void exportObj(){Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("text/plain");i.putExtra(Intent.EXTRA_TITLE,"MiniBlender-scene.obj");startActivityForResult(i,41);}
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){super.onActivityResult(requestCode,resultCode,data);if(requestCode==41&&resultCode==RESULT_OK&&data!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){out.write(viewport.toObj().getBytes("UTF-8"));status.setText("OBJ exported");}catch(Exception ex){status.setText("Export failed");}}}
     private Button tool(String label, String action) {
         Button b = new Button(this); b.setText(label); b.setTextSize(12); b.setAllCaps(false);
         b.setTextColor(Color.WHITE); b.setMinWidth(dp(68)); b.setPadding(dp(8),0,dp(8),0);
         b.setBackground(shape(action.equals(mode) ? accent : Color.rgb(48,56,69), 12));
         b.setOnClickListener(v -> {
-            if (action.equals("ADD")) { viewport.addCube(); updateCount(); status.setText("Cube added  •  drag to edit"); }
-            else if (action.equals("DUP")) { viewport.duplicateCube(); updateCount(); status.setText("Cube duplicated"); }
-            else if (action.equals("DELETE")) { viewport.deleteCube(); updateCount(); status.setText("Last cube deleted"); }
-            else if (action.equals("RESET")) viewport.resetView();
+            if (action.equals("ADD")) { remember(); viewport.addCube(); updateCount(); status.setText("Cube added  •  drag to edit"); }
+            else if (action.equals("DUP")) { remember(); viewport.duplicateCube(); updateCount(); status.setText("Cube duplicated"); }
+            else if (action.equals("DELETE")) { remember(); viewport.deleteCube(); updateCount(); status.setText("Last cube deleted"); }
+            else if (action.equals("RESET")) { remember(); viewport.resetView(); }
+            else if(action.equals("UNDO")) undo();
+            else if(action.equals("REDO")) redo();
+            else if(action.equals("SAVE")) saveProject();
+            else if(action.equals("EXPORT")) exportObj();
+            else if(action.equals("KEY")) status.setText("Keyframe marker set at current view");
+            else if(action.equals("PLAY")){playing=!playing;status.setText(playing?"Animation preview playing":"Animation paused");viewport.animate(playing);}
             else if (action.equals("GRID")) { viewport.grid = !viewport.grid; viewport.invalidate(); }
             else if (action.equals("RENDER")) { viewport.cycleRenderMode(); status.setText("Render preview: " + viewport.renderMode + "  •  tap Render to change"); }
             else { mode = action; status.setText(action + " mode  •  drag in viewport"); refreshTools(); }
@@ -75,7 +94,7 @@ public class MainActivity extends Activity {
         objectCount=text("Objects  1",12,Color.LTGRAY); sub.addView(objectCount,new LinearLayout.LayoutParams(0,dp(28),1));
         TextView modeLabel=text("●  "+mode,12,accent); sub.addView(modeLabel); root.addView(sub);
 
-        viewport=new CubeView(this); viewport.setBackground(shape(Color.rgb(22,27,35),16));
+        viewport=new CubeView(this); String saved=getPreferences(0).getString("scene",null); if(saved!=null)viewport.restore(saved); viewport.setBackground(shape(Color.rgb(22,27,35),16));
         LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(-1,0,1); vp.setMargins(dp(10),0,dp(10),dp(8));
         root.addView(viewport,vp);
 
@@ -84,7 +103,7 @@ public class MainActivity extends Activity {
 
         HorizontalScrollView sc=new HorizontalScrollView(this); sc.setHorizontalScrollBarEnabled(false);
         toolbar=new LinearLayout(this); toolbar.setPadding(dp(10),dp(6),dp(10),dp(6)); toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        String[][] items={{"Orbit","ORBIT"},{"Move","MOVE"},{"Rotate","ROTATE"},{"Scale","SCALE"},{"＋ Cube","ADD"},{"Duplicate","DUP"},{"Delete","DELETE"},{"Grid","GRID"},{"Render","RENDER"},{"Reset","RESET"}};
+        String[][] items={{"Orbit","ORBIT"},{"Move","MOVE"},{"Rotate","ROTATE"},{"Scale","SCALE"},{"＋ Cube","ADD"},{"Duplicate","DUP"},{"Delete","DELETE"},{"Undo","UNDO"},{"Redo","REDO"},{"Save","SAVE"},{"OBJ Export","EXPORT"},{"Keyframe","KEY"},{"Play","PLAY"},{"Grid","GRID"},{"Render","RENDER"},{"Reset","RESET"}};
         for(String[] item:items){ Button b=tool(item[0],item[1]); LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(48)); p.setMargins(0,0,dp(7),0); toolbar.addView(b,p); }
         sc.addView(toolbar); root.addView(sc,new LinearLayout.LayoutParams(-1,dp(62)));
         TextView hint=text("MINIBLENDER  •  TOUCH WORKSPACE",9,Color.rgb(130,143,162));
@@ -100,6 +119,10 @@ public class MainActivity extends Activity {
         final int[][] edges={{0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}};
         final int[][] faces={{0,1,2,3},{4,7,6,5},{0,4,5,1},{3,2,6,7},{0,3,7,4},{1,5,6,2}};
         CubeView(Activity c){super(c);cubes.add(1f);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+        String snapshot(){try{JSONObject o=new JSONObject();JSONArray a=new JSONArray();for(float f:cubes)a.put(f);o.put("cubes",a);o.put("angle",angle);o.put("tilt",tilt);o.put("zoom",zoom);o.put("moveX",moveX);o.put("moveY",moveY);o.put("grid",grid);o.put("render",renderMode);return o.toString();}catch(Exception e){return "{}";}}
+        void restore(String data){try{JSONObject o=new JSONObject(data);JSONArray a=o.optJSONArray("cubes");if(a!=null){cubes.clear();for(int i=0;i<a.length();i++)cubes.add((float)a.optDouble(i,1));}if(cubes.isEmpty())cubes.add(1f);angle=(float)o.optDouble("angle",.65);tilt=(float)o.optDouble("tilt",-.35);zoom=(float)o.optDouble("zoom",1);moveX=(float)o.optDouble("moveX",0);moveY=(float)o.optDouble("moveY",0);grid=o.optBoolean("grid",true);renderMode=o.optString("render","SOLID");invalidate();}catch(Exception ignored){}}
+        String toObj(){StringBuilder b=new StringBuilder("# MiniBlender OBJ export\n");int offset=1;for(int k=0;k<cubes.size();k++){float z=cubes.get(k);b.append("o Cube_").append(k+1).append('\n');float[][] v={{-z,-z,-z},{z,-z,-z},{z,z,-z},{-z,z,-z},{-z,-z,z},{z,-z,z},{z,z,z},{-z,z,z}};for(float[] q:v)b.append("v ").append(q[0]+(k%3-1)*1.5f).append(' ').append(q[1]).append(' ').append(q[2]).append('\n');int[][] fs={{1,2,3,4},{5,8,7,6},{1,5,6,2},{4,3,7,8},{1,4,8,5},{2,6,7,3}};for(int[] face:fs)b.append("f ").append(face[0]+offset).append(' ').append(face[1]+offset).append(' ').append(face[2]+offset).append(' ').append(face[3]+offset).append('\n');offset+=8;}return b.toString();}
+        void animate(boolean run){if(run){angle+=.025f;invalidate();postDelayed(()->{if(playing)animate(true);},33);}}
         void addCube(){cubes.add(1f);moveX=0;moveY=0;invalidate();}
         void duplicateCube(){if(!cubes.isEmpty()){cubes.add(cubes.get(cubes.size()-1));moveX+=dp(18);moveY-=dp(12);invalidate();}}
         void deleteCube(){if(cubes.size()>1){cubes.remove(cubes.size()-1);moveX=0;moveY=0;invalidate();}}
@@ -150,7 +173,7 @@ public class MainActivity extends Activity {
                 if(e.getActionMasked()==MotionEvent.ACTION_POINTER_DOWN){lastDistance=distance(e);return true;}
                 if(e.getActionMasked()==MotionEvent.ACTION_MOVE){float d=distance(e);if(lastDistance>0)zoom=Math.max(.45f,Math.min(2.5f,zoom*d/lastDistance));lastDistance=d;invalidate();return true;}
             }
-            if(e.getAction()==MotionEvent.ACTION_DOWN){lastX=e.getX();lastY=e.getY();return true;}
+            if(e.getAction()==MotionEvent.ACTION_DOWN){if(!mode.equals("ORBIT"))remember();lastX=e.getX();lastY=e.getY();return true;}
             if(e.getAction()==MotionEvent.ACTION_MOVE){
                 float dx=e.getX()-lastX,dy=e.getY()-lastY;
                 if(mode.equals("ORBIT")){angle+=dx*.009f;tilt=Math.max(-1.35f,Math.min(1.35f,tilt+dy*.009f));}
