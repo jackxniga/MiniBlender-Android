@@ -37,7 +37,9 @@ public class MainActivity extends Activity {
         b.setTextColor(Color.WHITE); b.setMinWidth(dp(68)); b.setPadding(dp(8),0,dp(8),0);
         b.setBackground(shape(action.equals(mode) ? accent : Color.rgb(48,56,69), 12));
         b.setOnClickListener(v -> {
-            if (action.equals("ADD")) { viewport.addCube(); updateCount(); }
+            if (action.equals("ADD")) { viewport.addCube(); updateCount(); status.setText("Cube added  •  drag to edit"); }
+            else if (action.equals("DUP")) { viewport.duplicateCube(); updateCount(); status.setText("Cube duplicated"); }
+            else if (action.equals("DELETE")) { viewport.deleteCube(); updateCount(); status.setText("Last cube deleted"); }
             else if (action.equals("RESET")) viewport.resetView();
             else if (action.equals("GRID")) { viewport.grid = !viewport.grid; viewport.invalidate(); }
             else { mode = action; status.setText(action + " mode  •  drag in viewport"); refreshTools(); }
@@ -80,7 +82,7 @@ public class MainActivity extends Activity {
 
         HorizontalScrollView sc=new HorizontalScrollView(this); sc.setHorizontalScrollBarEnabled(false);
         toolbar=new LinearLayout(this); toolbar.setPadding(dp(10),dp(6),dp(10),dp(6)); toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        String[][] items={{"Orbit","ORBIT"},{"Move","MOVE"},{"Rotate","ROTATE"},{"Scale","SCALE"},{"＋ Cube","ADD"},{"Grid","GRID"},{"Reset","RESET"}};
+        String[][] items={{"Orbit","ORBIT"},{"Move","MOVE"},{"Rotate","ROTATE"},{"Scale","SCALE"},{"＋ Cube","ADD"},{"Duplicate","DUP"},{"Delete","DELETE"},{"Grid","GRID"},{"Reset","RESET"}};
         for(String[] item:items){ Button b=tool(item[0],item[1]); LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(48)); p.setMargins(0,0,dp(7),0); toolbar.addView(b,p); }
         sc.addView(toolbar); root.addView(sc,new LinearLayout.LayoutParams(-1,dp(62)));
         TextView hint=text("MINIBLENDER  •  TOUCH WORKSPACE",9,Color.rgb(130,143,162));
@@ -90,12 +92,14 @@ public class MainActivity extends Activity {
 
     class CubeView extends View {
         Paint p=new Paint(3); ArrayList<Float> cubes=new ArrayList<>();
-        float angle=.65f, tilt=-.35f, zoom=1f, lastX,lastY,lastDistance;
+        float angle=.65f, tilt=-.35f, zoom=1f, lastX,lastY,lastDistance, moveX=0, moveY=0;
         boolean grid=true; int active=-1;
         final float[][] vertices={{-1,-1,-1},{1,-1,-1},{1,1,-1},{-1,1,-1},{-1,-1,1},{1,-1,1},{1,1,1},{-1,1,1}};
         final int[][] edges={{0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}};
         CubeView(Activity c){super(c);cubes.add(1f);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
-        void addCube(){cubes.add(1f);invalidate();}
+        void addCube(){cubes.add(1f);moveX=0;moveY=0;invalidate();}
+        void duplicateCube(){if(!cubes.isEmpty()){cubes.add(cubes.get(cubes.size()-1));moveX+=dp(18);moveY-=dp(12);invalidate();}}
+        void deleteCube(){if(cubes.size()>1){cubes.remove(cubes.size()-1);moveX=0;moveY=0;invalidate();}}
         void resetView(){angle=.65f;tilt=-.35f;zoom=1f;invalidate();}
         @Override protected void onDraw(Canvas c){
             super.onDraw(c); float w=getWidth(),h=getHeight(),cx=w/2,cy=h/2;
@@ -112,8 +116,8 @@ public class MainActivity extends Activity {
                     float zr=(float)(x*Math.sin(angle)+z*Math.cos(angle));
                     float yr=(float)(y*Math.cos(tilt)-zr*Math.sin(tilt));
                     float zz=(float)(y*Math.sin(tilt)+zr*Math.cos(tilt));
-                    float d=4.5f+zz; pts[i][0]=cx+xr*unit*4.5f/d+(k%3-1)*dp(30);
-                    pts[i][1]=cy+yr*unit*4.5f/d+(k/3)*dp(24);
+                    float d=4.5f+zz; pts[i][0]=cx+xr*unit*4.5f/d+(k%3-1)*dp(30)+(k==cubes.size()-1?moveX:0);
+                    pts[i][1]=cy+yr*unit*4.5f/d+(k/3)*dp(24)+(k==cubes.size()-1?moveY:0);
                 }
                 p.setColor(k==cubes.size()-1?accent:Color.rgb(115,177,235));p.setStrokeWidth(dp(2.4f));p.setStrokeCap(Paint.Cap.ROUND);
                 for(int[] e:edges)c.drawLine(pts[e[0]][0],pts[e[0]][1],pts[e[1]][0],pts[e[1]][1],p);
@@ -131,6 +135,7 @@ public class MainActivity extends Activity {
             if(e.getAction()==MotionEvent.ACTION_MOVE){
                 float dx=e.getX()-lastX,dy=e.getY()-lastY;
                 if(mode.equals("ORBIT")){angle+=dx*.009f;tilt=Math.max(-1.35f,Math.min(1.35f,tilt+dy*.009f));}
+                else if(mode.equals("MOVE")){moveX+=dx;moveY+=dy;}
                 else if(mode.equals("ROTATE")){angle+=dx*.012f;tilt+=dy*.012f;}
                 else if(mode.equals("SCALE")){float factor=1f-dy*.003f;int i=cubes.size()-1;cubes.set(i,Math.max(.25f,Math.min(2.5f,cubes.get(i)*factor)));}
                 lastX=e.getX();lastY=e.getY();invalidate();return true;
